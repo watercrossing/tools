@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Teams transcript → Markdown
 // @namespace    https://github.com/ingolfbecker/tools
-// @version      0.3.0
+// @version      0.3.1
 // @description  On a Stream recording page or a Teams meeting recap, scroll the whole (virtualized) transcript, capture every row and download it as clean Markdown, with consecutive speaker turns collapsed and a gap/completeness check.
 // @author       Ingolf Becker
 // @match        https://*.sharepoint.com/*stream.aspx*
@@ -27,9 +27,11 @@
     e[0] !== '#' ? (ENTITIES[e.toLowerCase()] ?? m) : String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)));
   const stripTags = (s) => unescape(s.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
 
-  // '2 hours 57 minutes 5 seconds' / '1 minute 59 seconds' / '3 seconds' -> seconds
+  // '1:02:03' / '0:03', or '2 hours 57 minutes 5 seconds' / '1 minute 59 seconds' / '3 seconds' -> seconds
   function parseSeconds(t) {
     if (!t) return null;
+    const clock = t.trim().match(/^(?:(\d+):)?(\d+):(\d\d)$/);
+    if (clock) return (+clock[1] || 0) * 3600 + +clock[2] * 60 + +clock[3];
     const [h, m, s] = ['hour', 'minute', 'second'].map((u) => t.match(new RegExp(`(\\d+)\\s*${u}`)));
     return h || m || s ? (h ? +h[1] : 0) * 3600 + (m ? +m[1] : 0) * 60 + (s ? +s[1] : 0) : null;
   }
@@ -46,8 +48,9 @@
     const parts = html.split(/data-list-index="(\d+)"/), entries = [];
     for (let i = 1; i < parts.length; i += 2) {
       const cell = parts[i + 1];
-      const name = cell.match(/itemDisplayName-\d+">([^<]*)<\/span>/);
-      const ts = cell.match(/baseTimestamp-\d+"><span[^>]*>([^<]*)<\/span>/);
+      const name = cell.match(/itemDisplayName-\d+"[^>]*>([^<]*)<\/span>/);
+      // Newer Teams puts a screen-reader span ("0 3") before the visible one ("0:03"), which is tagged as the timestamp.
+      const ts = cell.match(/data-transcript-copy-field="timestamp"[^>]*>([^<]*)<\/span>/) || cell.match(/baseTimestamp-\d+"><span[^>]*>([^<]*)<\/span>/);
       const txt = cell.match(/(?:sub-entry-\d+)[^>]*class="(?:entryText|eventText)-\d+[^>]*>(.*?)<\/div>/);
       entries.push({ index: +parts[i], name: name ? unescape(name[1]).trim() || null : null, tsSec: ts ? parseSeconds(ts[1]) : null,
                      text: txt ? stripTags(txt[1]) : '', isEvent: !!txt && txt[0].includes('eventText') });
