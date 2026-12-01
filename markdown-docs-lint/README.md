@@ -60,6 +60,7 @@ The other traps it handles, all of which produced wrong answers in the throwaway
 - **Duplicate headings** — the second `## Notes` is `#notes-1`, the third `#notes-2`.
 - **Images** — `![alt](missing.png)` is not a link to check.
 - **Unicode** — `## Café` is `#café`, and a `%C3%A9`-encoded fragment matches it.
+- **HTML anchors** — an inline `<a id="x"></a>` (or `name=`, on any tag) is a target too, as it is on GitHub: Markdown has no other way to anchor a paragraph.
 
 ## Checks
 

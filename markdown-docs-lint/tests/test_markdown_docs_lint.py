@@ -55,6 +55,18 @@ def test_existing_anchor_passes(tmp_path):
     assert lint(root).returncode == 0
 
 
+def test_html_anchor_passes(tmp_path):
+    """An inline <a id> (or name) is a link target on GitHub too, e.g. a numbered paragraph in a converted policy page."""
+    root = tree(tmp_path, **{"README.md": "# R\n\n[x](a.md#7.2.1.) [y](a.md#old)\n",
+                             "a.md": '# A\n\n<a id="7.2.1."></a>Text.\n<a name="old"></a>\n'})
+    assert lint(root).returncode == 0
+
+
+def test_html_anchor_in_code_does_not_count(tmp_path):
+    root = tree(tmp_path, **{"README.md": "# R\n\n[x](a.md#nope)\n", "a.md": '# A\n\n`<a id="nope"></a>`\n'})
+    assert lint(root).returncode == 1
+
+
 def test_em_dash_leaves_two_hyphens(tmp_path):
     """The regression that motivated the tool: whitespace must not be collapsed, so an em dash yields a double hyphen."""
     root = tree(tmp_path, **{"README.md": "# R\n\n[ok](a.md#m--minden-kielmibeckereu)\n[bad](a.md#m-minden-kielmibeckereu)\n",

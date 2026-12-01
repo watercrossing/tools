@@ -26,6 +26,7 @@ FENCE_RE = re.compile(r'\s*(`{3,}|~{3,})')
 ATX_RE = re.compile(r'^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$')
 INLINE_CODE_RE = re.compile(r'(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)')  # CommonMark: a run of N backticks closes with exactly N, so `` `x` `` nests
 LINK_RE = re.compile(r'(?<!!)\[[^\]]*\]\(\s*<?([^\s)>]+)')
+HTML_ID_RE = re.compile(r'<[a-z][a-z0-9]*\b[^>]*?\s(?:id|name)="([^"]+)"', re.I)  # <a id="x"></a>: GitHub keeps it (as user-content-x) and links reach it
 SKIP_SCHEME_RE = re.compile(r'^(?:[a-z][a-z0-9+.-]*:|//|#?$)', re.I)  # http:, mailto:, protocol-relative, and the empty target
 
 
@@ -60,6 +61,7 @@ def anchors(text):
     """Every #anchor the file defines, with GitHub's -1/-2 suffixes for repeated headings."""
     seen, out = {}, set()
     for line in strip_code(text, inline=False):
+        out.update(HTML_ID_RE.findall(INLINE_CODE_RE.sub("", line)))
         if m := ATX_RE.match(line):
             base = slug(m.group(2))
             out.add(base if base not in seen else f"{base}-{seen[base]}")
