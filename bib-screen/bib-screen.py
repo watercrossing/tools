@@ -26,9 +26,13 @@ def load(path):
     p = BibTexParser(common_strings=True)
     p.customization = convert_to_unicode
     with open(path, encoding='utf-8') as f:
-        db = bibtexparser.load(f, parser=p)
+        raw = f.read()
+    db = bibtexparser.loads(raw, parser=p)
+    # bibtexparser silently drops an entry with unbalanced braces (ACM exports have a few); say so rather than lose papers quietly
+    if (n := len(re.findall(r'^@(?!comment|string|preamble|dataset)\w+\{', raw, re.M | re.I))) > len(db.entries):
+        print(f'warning: {path}: {n - len(db.entries)} of {n} entries did not parse (unbalanced braces?)', file=sys.stderr)
     return [dict(i=n, title=clean(e.get('title')), kw=clean(e.get('keywords')), abstract=clean(e.get('abstract')),
-                 authors=[clean(a) for a in (e.get('author') or '').split(' and ') if a.strip()], doi=e.get('doi', ''))
+                 authors=[clean(a) for a in (e.get('author') or '').split(' and ') if a.strip()], doi=e.get('doi', ''), url=e.get('url', ''))
             for n, e in enumerate(db.entries)]
 
 
@@ -74,7 +78,8 @@ def main(argv=None):
             p = P[i]
             ab = p['abstract'][:a.chars] + ('…' if a.chars and len(p['abstract']) > a.chars else '') if a.chars else p['abstract']
             first = p['authors'][0] if p['authors'] else '?'
-            print(f"## {i} {p['title']}\n{first}{' et al.' if len(p['authors']) > 1 else ''}; https://doi.org/{p['doi']}\n{ab}\n")
+            link = 'https://doi.org/' + p['doi'] if p['doi'] else p['url']
+            print(f"## {i} {p['title']}\n{first}{' et al.' if len(p['authors']) > 1 else ''}; {link}\n{ab}\n")
     elif a.cmd == 'grep':
         rx, skip = re.compile(a.pattern, re.I), indices(a.exclude)
         for p in P:

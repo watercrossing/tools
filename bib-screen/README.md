@@ -34,5 +34,6 @@ Entries are numbered by their position in the file, so the numbers from one comm
 
 - ACM's export puts HTML entities (`&amp;`, `&nbsp;`) inside BibTeX fields on top of LaTeX escapes; both are decoded.
 - Proceedings exports include keynotes, posters, demos, doctoral-symposium abstracts and workshop summaries alongside full papers; their titles usually say so (`POSTER:`, `DEMO:`).
+- bibtexparser silently drops an entry whose braces don't balance, and ACM's export has a few (stray `}` in maths in an abstract, mangled `keywords`); bib-screen warns on stderr when entries go missing, and the fix is to balance the braces in the file.
 - Runs under uv; the only dependency is `bibtexparser` 1.x.
   Tests: `uv run --with pytest --with 'bibtexparser<2' pytest tests`.
