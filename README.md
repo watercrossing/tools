@@ -52,6 +52,7 @@ See [CLAUDE.md](CLAUDE.md) for the conventions new tools follow.
 
 - **[zotero-index](zotero-index/)** — query a Zotero library offline from a Better BibTeX JSON auto-export synced from another machine: the attachment path for a citekey, the citekey for a DOI, a search by title/author/tag/collection/year, and a data-quality report. No Zotero install and no web API. A `[path_map]` rewrites the exporting host's (often Windows) attachment paths for the machine you're on, and a slim index is cached and rebuilt only when the export's mtime or size changes, so an export on a slow cloud mount is read only when it changed. A citekey shared by several items is reported, never silently resolved to one of them.
 - **[bib-screen](bib-screen/)** — screen a whole conference's proceedings for papers worth reading, from one BibTeX export that carries the abstracts (the ACM DL's does). Lists every title with its author keywords in about 40 tokens a paper, shows abstracts only for the shortlist, greps abstracts for what titles hide, and finds papers by people you name, so an LLM can screen 600 papers without reading 300k tokens of abstracts.
+- **[proceedings-bib](proceedings-bib/)** — fetch a whole conference's proceedings, abstracts included, as one BibTeX file, for venues whose digital library has no bulk export: any USENIX conference (Security, SOUPS, ...) from its technical-sessions page in one request, and NDSS from its paper pages with DOIs joined in from Crossref. Feeds bib-screen.
 
 ## Travel
 
