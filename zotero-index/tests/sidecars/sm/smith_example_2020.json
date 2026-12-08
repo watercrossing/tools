@@ -1,0 +1,10 @@
+{
+  "provenance": {"model": "example/model-7B", "date": "2026-12-01"},
+  "extraction": {
+    "document_kind": "empirical_study",
+    "keywords": ["usable security", "passwords"],
+    "structured_abstract": {"background": "Passwords are hard.", "aims": "To study a zebra-striped login page.", "limitations": null},
+    "findings": [{"text": "Users preferred stripes.", "evidence": [{"section": "2 Method", "quote": "Invented method."}]}],
+    "theories": []
+  }
+}
