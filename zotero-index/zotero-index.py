@@ -510,33 +510,78 @@ def cmd_search(records, args):
     return 0 if hits else EXIT_NONE
 
 
+# A link through a university's proxy only works for someone logged in there: EZproxy (libproxy., ezproxy., ezp.), OpenAthens, SAGE's casa_token
+# (whole host labels only: www-sciencedirect-com.libproxy.ucl.ac.uk, ezproxy.lib.example.edu, ezp-prod1.hul.harvard.edu, but not ezproxy-free.org)
+PROXY_RE = re.compile(r'//(?:[^/]*\.)?(?:libproxy|ezproxy\d*|ezp(?:-prod)?\d*|openathens)\.|\.idm\.oclc\.org[/:]|[?&]casa_token=', re.I)
+SITE_TAIL_RE = re.compile(r'\s+([|–—-])\s+([^|–—]{1,60})$')
+
+
+def site_key(text):
+    return re.sub(r'[^a-z0-9]', '', text.lower().removeprefix('www.'))
+
+
+def site_in_title(r):
+    """'Headline | Site', or 'Headline - Site' when the tail is the item's site, venue or domain: what a browser saves as a web page's title."""
+    if not (m := SITE_TAIL_RE.search(r["title"])):
+        return False
+    tail, f = site_key(m.group(2)), (r.get("full") or {}).get("fields", {})
+    host = re.sub(r'^https?://(?:www\.)?([^/:]+).*', r'\1', f.get("url", ""))
+    domain = host.split(".")[-2] if host.count(".") else host  # 'onetrust' from www.onetrust.com
+    sites = [site_key(s) for s in [*(f.get(k, "") for k in ("websiteTitle", "blogTitle", "publicationTitle", "publisher", "institution")), domain, host]]
+    return m.group(1) == "|" or any(s and (s.startswith(tail) or tail.startswith(s)) for s in sites if len(s) > 2)
+
+
+CHECKS = {  # name: (heading, test or None for the ones built below, line)
+    "duplicates": "citekeys shared by several items",
+    "misnamed": "attachment filenames not starting with the citekey",
+    "no-attachment": "items without attachments",
+    "unmapped": "unmapped attachment paths",
+    "no-creators": "items without creators",
+    "no-title": "items without a title",
+    "document": "items typed Document (often a web page saved with no translator)",
+    "weak-citekey": "citekeys made with no creator or no date (_x_, x_, noauthor_, _nodate)",
+    "proxy-url": "URLs through a library proxy (only work when logged in there)",
+    "site-in-title": "titles ending in the site's name",
+}
+
+
 def check_report(records):
     seen = {}
     for r in records:
         seen.setdefault(r["citekey"], []).append(r)
+    item = lambda r: {"citekey": r["citekey"], "itemKey": r["itemKey"], "title": r["title"]}
+    full = lambda r: r.get("full") or {"creators": [], "fields": {}}
     return {
-        "duplicate_citekeys": [{"citekey": k, "items": [{"itemKey": r["itemKey"], "title": r["title"]} for r in rs]}
-                               for k, rs in sorted(seen.items()) if len(rs) > 1],
-        "misnamed_attachments": [{"citekey": r["citekey"], "path": a["path"]} for r in records for a in r["attachments"]
-                                 if not a["path"].rsplit("/", 1)[-1].startswith(r["citekey"])],
-        "without_attachments": [{"citekey": r["citekey"], "itemKey": r["itemKey"], "title": r["title"]} for r in records if not r["attachments"]],
-        "unmapped_paths": [{"citekey": r["citekey"], "path": a["path"]} for r in records for a in r["attachments"] if not a["mapped"]],
+        "duplicates": [{"citekey": k, "items": [{"itemKey": r["itemKey"], "title": r["title"]} for r in rs]}
+                       for k, rs in sorted(seen.items()) if len(rs) > 1],
+        "misnamed": [{"citekey": r["citekey"], "path": a["path"]} for r in records for a in r["attachments"]
+                     if not a["path"].rsplit("/", 1)[-1].startswith(r["citekey"])],
+        "no-attachment": [item(r) for r in records if not r["attachments"]],
+        "unmapped": [{"citekey": r["citekey"], "path": a["path"]} for r in records for a in r["attachments"] if not a["mapped"]],
+        "no-creators": [item(r) for r in records if not full(r)["creators"]],
+        "no-title": [item(r) for r in records if not r["title"].strip()],
+        "document": [item(r) for r in records if r["type"] == "document"],
+        "weak-citekey": [item(r) for r in records if re.search(r'^_|_$|^noauthor_|_nodate$', r["citekey"])],
+        "proxy-url": [{"citekey": r["citekey"], "url": u} for r in records if PROXY_RE.search(u := full(r)["fields"].get("url", ""))],
+        "site-in-title": [item(r) for r in records if site_in_title(r)],
     }
+
+
+def check_line(name, d):
+    if name == "duplicates":
+        return f"{d['citekey']}\n" + "\n".join(f"  {i['itemKey']}  {i['title']}" for i in d["items"])
+    return "  ".join(d[k] for k in ("citekey", "itemKey", "title", "path", "url") if k in d)
 
 
 def cmd_check(records, args):
     report = check_report(records)
+    names = args.only or list(CHECKS)
     if args.json:
-        emit_json(report)
+        emit_json({n: report[n] for n in names})
         return 0
-    sections = [("citekeys shared by several items", [f"{d['citekey']}\n" + "\n".join(f"  {i['itemKey']}  {i['title']}" for i in d["items"])
-                                                     for d in report["duplicate_citekeys"]]),
-                ("attachment filenames not starting with the citekey", [f"{m['citekey']}  {m['path']}" for m in report["misnamed_attachments"]]),
-                ("items without attachments", [f"{n['citekey']}  {n['itemKey']}  {n['title']}" for n in report["without_attachments"]]),
-                ("unmapped attachment paths", [f"{u['citekey']}  {u['path']}" for u in report["unmapped_paths"]])]
     print(f"{len(records)} items")
-    for title, lines in sections:
-        print(f"\n## {len(lines)} {title}", *lines, sep="\n")
+    for n in names:
+        print(f"\n## {len(report[n])} {CHECKS[n]}  [{n}]", *([] if args.counts else [check_line(n, d) for d in report[n]]), sep="\n")
     return 0
 
 
@@ -567,7 +612,9 @@ def main(argv=None):
     p.add_argument("--abstracts", action="store_true", help="terms may also match the Zotero abstract and the sidecar's abstract")
     p.add_argument("--fulltext", action="store_true",
                    help="terms may match anywhere in the paper, its .md transcript included; ranked by how often they occur there")
-    sub.add_parser("check", parents=[common], help="data-quality report on the library")
+    p = sub.add_parser("check", parents=[common], help="data-quality report on the library")
+    p.add_argument("--only", action="append", choices=list(CHECKS), metavar="CHECK", help=f"only this check (repeatable): {', '.join(CHECKS)}")
+    p.add_argument("--counts", action="store_true", help="only how many each check finds")
     args = ap.parse_args(argv)
     args.json, args.config, args.export = (getattr(args, k, d) for k, d in (("json", False), ("config", None), ("export", None)))
     if args.command == "search" and not (args.terms or args.collection or args.tag or args.year):

@@ -286,13 +286,48 @@ def test_check(env):
     assert r.returncode == 0
     out = r.stdout
     assert "6 items" in out
-    assert "## 1 citekeys shared by several items\ndoe_duplicate_2021\n  CCCC3333  A Duplicated Paper\n  DDDD4444" in out
-    assert "## 1 attachment filenames not starting with the citekey" in out and "org_handbook_2019  /home/alice/sync/Zotero/or/scan0001.pdf" in out
-    assert "## 1 items without attachments\nlee_noattachment_2018" in out
-    assert "## 1 unmapped attachment paths\nkim_storage_2022  C:/Users/alice/Zotero/storage" in out
+    assert "## 1 citekeys shared by several items  [duplicates]\ndoe_duplicate_2021\n  CCCC3333  A Duplicated Paper\n  DDDD4444" in out
+    assert "## 1 attachment filenames not starting with the citekey  [misnamed]" in out
+    assert "org_handbook_2019  /home/alice/sync/Zotero/or/scan0001.pdf" in out
+    assert "## 1 items without attachments  [no-attachment]\nlee_noattachment_2018" in out
+    assert "## 1 unmapped attachment paths  [unmapped]\nkim_storage_2022  C:/Users/alice/Zotero/storage" in out
     j = json.loads(run(env, "check", "--json").stdout)
-    assert [d["citekey"] for d in j["duplicate_citekeys"]] == ["doe_duplicate_2021"]
-    assert [m["citekey"] for m in j["misnamed_attachments"]] == ["org_handbook_2019"]
+    assert [d["citekey"] for d in j["duplicates"]] == ["doe_duplicate_2021"]
+    assert [m["citekey"] for m in j["misnamed"]] == ["org_handbook_2019"]
+
+
+def test_check_only_and_counts(env):
+    out = run(env, "check", "--only", "duplicates", "--only", "no-attachment", "--counts").stdout
+    assert out.splitlines()[2:] == ["## 1 citekeys shared by several items  [duplicates]", "",
+                                    "## 1 items without attachments  [no-attachment]"]
+    assert list(json.loads(run(env, "check", "--only", "unmapped", "--json").stdout)) == ["unmapped"]
+    assert run(env, "check", "--only", "nonsense").returncode == 2
+
+
+def rec(citekey, title="A title", type="webpage", creators=("author: X",), **fields):
+    return {"citekey": citekey, "itemKey": citekey.upper()[:8], "type": type, "title": title, "attachments": [],
+            "full": {"creators": list(creators), "fields": fields, "notes": 0}}
+
+
+def test_check_finds_weak_entries():
+    """What a browser connector leaves behind when it saves a web page without a translator."""
+    report = zi.check_report([
+        rec("_what_g", type="document", creators=()), rec("gartner_gartner_"), rec("noauthor_about_nodate"), rec("smith_fine_2020"),
+        rec("cjeu_x_2023", title=""),
+        rec("a_proxy_2020", url="https://www-sciencedirect-com.libproxy.ucl.ac.uk/science/article/pii/S1"),
+        rec("b_proxy_2020", url="https://journals.sagepub.com/doi/abs/10.1/x?casa_token=abc"),
+        rec("c_open_2020", url="https://www.ezproxy-free.example.org/x"),  # a site name, not a proxy host
+        rec("d_site_2023", title="Reflecting on 5 years of the GDPR | Blog | OneTrust"),
+        rec("e_site_2023", title="Precautionary principle - EUR-Lex", url="https://eur-lex.europa.eu/x"),
+        rec("f_site_2023", title="Art. 71 Penalties - EU AI Act", websiteTitle="EU AI Act"),
+        rec("g_dash_2023", title="Privacy - a losing game", url="https://example.org/x"),  # a dash in the title itself
+    ])
+    keys = lambda name: [d["citekey"] for d in report[name]]
+    assert keys("document") == keys("no-creators") == ["_what_g"]
+    assert keys("no-title") == ["cjeu_x_2023"]
+    assert keys("weak-citekey") == ["_what_g", "gartner_gartner_", "noauthor_about_nodate"]
+    assert keys("proxy-url") == ["a_proxy_2020", "b_proxy_2020"]
+    assert keys("site-in-title") == ["d_site_2023", "e_site_2023", "f_site_2023"]
 
 
 def test_runs_through_a_symlink(env):

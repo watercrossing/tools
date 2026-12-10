@@ -9,7 +9,8 @@ zotero-index show smith_example_2020               # the record
 zotero-index show --full smith_example_2020        # every field, for fixing the entry
 zotero-index doi 10.1234/example.2020              # which citekey has this DOI?
 zotero-index search usable security --year 2018-   # one line per hit: citekey  year  first-author  title
-zotero-index check                                 # data-quality report
+zotero-index check --counts                        # data-quality report: how many each check finds
+zotero-index check --only document                 # one check's list
 zotero-index summary smith_example_2020            # its generated summary, if you have sidecars
 zotero-index outline smith_example_2020            # its transcript's headings, with line ranges
 ```
@@ -98,7 +99,7 @@ A missing config or export is a short error naming the path it expected.
 | `outline CITEKEY` | the `.md` sidecar's headings, each with the line range it covers (to the next heading of the same or a higher level), and lines matching `marks`; front matter and code blocks are skipped | no `.md` |
 | `doi DOI` | the citekey(s) with that DOI (any case; a `https://doi.org/` or `doi:` prefix is fine) | no match |
 | `search [TERMS…] [--collection C] [--tag T]… [--year Y] [--abstracts \| --fulltext]` | `citekey  year  first-author  title` per hit; with `--fulltext`, followed by `(N hits)` and sorted by N | no hits |
-| `check` | citekeys shared by several items, attachment filenames that don't start with their citekey, items without attachments, unmapped paths | never |
+| `check [--only CHECK]… [--counts]` | a data-quality report, one section per check, each headed by its count and its name for `--only`: `duplicates` (citekeys shared by several items), `misnamed` (attachment filenames that don't start with their citekey), `no-attachment`, `unmapped` (paths), and the marks of an entry saved without a translator, as a browser connector does with many web pages: `no-creators`, `no-title`, `document` (item type Document), `weak-citekey` (made with no creator or no date: `_title_`, `x_`, `noauthor_`, `_nodate`), `proxy-url` (a link through a university's EZproxy or OpenAthens, or SAGE's `casa_token`, which only works for someone logged in there) and `site-in-title` (`Headline \| Site`, or `Headline - Site` when the tail is the item's site, venue or domain). `--counts` prints only the headings; `--json` gives one list per check | never |
 
 - `search` terms are case-insensitive substrings, all of which must occur in the title, authors, tags or citekey.
   `--collection` takes a full path (`Teaching/Module A`) or any run of whole components (`Module A`), and includes subcollections.
