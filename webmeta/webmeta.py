@@ -232,7 +232,8 @@ def extract(text, url):
         pub = main.get('publisher') or {}
         if isinstance(pub, dict) and pub.get('@id') and not pub.get('name'):  # a reference to a node elsewhere in the graph
             pub = next((n for n in ld if n.get('@id') == pub['@id'] and n.get('name')), pub)
-        add('publisher', pub.get('name') if isinstance(pub, dict) else pub, f'JSON-LD {t}.publisher')
+        # a list of Organization objects on the EU's sites (DMA, 2026-12-10), so names() and not just .get('name')
+        add('publisher', '; '.join(names(pub)) or None, f'JSON-LD {t}.publisher')
         add('container', (main.get('isPartOf') or {}).get('name') if isinstance(main.get('isPartOf'), dict) else None, f'JSON-LD {t}.isPartOf')
         add('type', next((TYPES[x] for x in types(main) if x in TYPES), None), f'JSON-LD {t}')
         for v in filter(None, [main.get('identifier'), main.get('sameAs'), main.get('url')]):

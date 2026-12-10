@@ -120,3 +120,11 @@ def test_pdf_information_and_first_page():
 def test_unreadable_pdf_still_says_so():
     c = w.extract_pdf(b'%PDF-1.4\ngarbage')
     assert best(c, 'type') == 'document' and best(c, 'firstpage').startswith('unreadable')
+
+
+def test_publisher_as_a_list_of_objects():
+    """The EU's DMA site gives JSON-LD publisher as a list of organisations, each with nested objects."""
+    c = w.extract(page(ld({'@type': 'CreativeWork', 'name': 'About the DMA', 'publisher': [
+        {'@type': ['GovernmentOrganization'], 'identifier': {'@type': 'PropertyValue', 'value': 'COMP'}, 'name': 'Directorate-General for Competition'},
+        {'@type': 'GovernmentOrganization', 'name': 'DG CONNECT'}]})), 'https://example.eu/a')
+    assert best(c, 'publisher') == 'Directorate-General for Competition; DG CONNECT'
