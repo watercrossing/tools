@@ -142,6 +142,11 @@ def collection_paths(collections):
     return {k: sorted(v) for k, v in member.items()}
 
 
+# Zotero keeps the base title and date under each type's own name, and the export uses that name: a case has no "title"
+TITLE_FIELDS = ("title", "caseName", "nameOfAct", "subject")
+DATE_FIELDS = ("date", "dateDecided", "dateEnacted", "issueDate")
+
+
 def build_records(export, path_map):
     members = collection_paths(export.get("collections") or {})
     records = []
@@ -151,11 +156,12 @@ def build_records(export, path_map):
         creators = it.get("creators") or []
         authors = [creator_name(c) for c in creators if c.get("creatorType", "author") == "author"] or [creator_name(c) for c in creators]
         doi = it.get("DOI") or next(iter(EXTRA_DOI_RE.findall(it.get("extra") or "")), "")
-        year = YEAR_RE.search(it.get("date") or "")
+        year = YEAR_RE.search(next((it[f] for f in DATE_FIELDS if it.get(f)), ""))
+        title = next((it[f] for f in TITLE_FIELDS if it.get(f)), "")
         attachments = [dict(zip(("path", "mapped"), map_path(a["path"], path_map))) for a in it.get("attachments") or [] if a.get("path")]
         records.append({
             "citekey": it["citationKey"], "itemKey": it.get("itemKey") or it.get("key", ""), "type": it.get("itemType", ""),
-            "title": it.get("title", ""), "authors": [a for a in authors if a], "year": year.group(1) if year else "", "doi": norm_doi(doi),
+            "title": title, "authors": [a for a in authors if a], "year": year.group(1) if year else "", "doi": norm_doi(doi),
             "tags": [t["tag"] if isinstance(t, dict) else t for t in it.get("tags") or []], "collections": members.get(it.get("itemID"), []),
             "attachments": attachments, "abstract": it.get("abstractNote", ""),
             # for show --full only: what editing an entry needs, and research reading doesn't

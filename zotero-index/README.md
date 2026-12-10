@@ -110,6 +110,7 @@ A missing config or export is a short error naming the path it expected.
   It reads every transcript, so it takes a few seconds on a library of a few thousand papers.
 - Every command takes `--json` for machine-readable output.
 - A DOI is taken from the item's DOI field, or from a `DOI: …` line in *Extra* for item types without one.
+- Title and year come from the field each item type uses for them: `caseName` and `dateDecided` for a case, `nameOfAct` and `dateEnacted` for a statute, `subject` for an email, `issueDate` for a patent.
 
 **A citekey shared by several items is never resolved silently.**
 `path` and `show` print every item with that key, list them on stderr, and exit **2**.

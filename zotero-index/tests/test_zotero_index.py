@@ -450,3 +450,15 @@ def test_render(obj, lines):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, *sys.argv[1:]]))
+
+
+def test_title_and_year_under_type_specific_names():
+    """A case's title is caseName and a statute's nameOfAct, with dates to match: no-title must not list them."""
+    export = {"items": [
+        {"itemType": "case", "citationKey": "bverfg_census_1983", "caseName": "Census Act", "dateDecided": "1983-12-15"},
+        {"itemType": "statute", "citationKey": "eu_directive_1995", "nameOfAct": "Directive 95/46/EC", "dateEnacted": "1995-10-24"},
+        {"itemType": "email", "citationKey": "x_re_2020", "subject": "Re: data", "date": "2020-01-02"},
+    ]}
+    recs = {r["citekey"]: r for r in zi.build_records(export, {})}
+    assert [(r["title"], r["year"]) for r in recs.values()] == [("Census Act", "1983"), ("Directive 95/46/EC", "1995"), ("Re: data", "2020")]
+    assert zi.check_report(list(recs.values()))["no-title"] == []
