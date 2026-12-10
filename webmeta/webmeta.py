@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.13"
-# dependencies = ["pypdf"]
+# dependencies = ["pypdf[crypto]"]  # crypto: many PDFs are AES-encrypted with an empty password (Kansas City Fed)
 # ///
 """Bibliographic metadata for a web page, PDF or DOI: title, authors, date, site, a Zotero item type, each with where it came from.
 

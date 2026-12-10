@@ -22,7 +22,7 @@ date        2023-07-04  (JSON-LD NewsArticle.datePublished)
 site        POLITICO  (og:site_name)
 ```
 
-One file, run with [uv](https://docs.astral.sh/uv/); standard library only, apart from [pypdf](https://pypi.org/project/pypdf/) for reading PDFs.
+One file, run with [uv](https://docs.astral.sh/uv/); standard library only, apart from [pypdf](https://pypi.org/project/pypdf/) (with its crypto extra, since many PDFs are encrypted with an empty password) for reading PDFs.
 
 ## Where it looks
 
