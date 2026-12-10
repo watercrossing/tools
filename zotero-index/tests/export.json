@@ -13,6 +13,7 @@
       "title": "An Example of Usable Security", "date": "2020-03",
       "creators": [{"creatorType": "author", "lastName": "Smith", "firstName": "Alice"}, {"creatorType": "author", "lastName": "Jones", "firstName": "Carol"},
                    {"creatorType": "editor", "lastName": "Editor", "firstName": "Eve"}],
+      "url": "https://example.org/smith2020", "accessDate": "2021-03-04", "publicationTitle": "Journal of Examples",
       "DOI": "https://doi.org/10.1234/Example.2020", "tags": [{"tag": "usability"}, {"tag": "Security", "type": 1}],
       "abstractNote": "An invented abstract.",
       "attachments": [

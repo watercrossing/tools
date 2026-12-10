@@ -6,6 +6,7 @@ No Zotero install, no web API, no API key: just the export file, e.g. synced to 
 ```sh
 zotero-index path smith_example_2020 --ext pdf     # where is the PDF?
 zotero-index show smith_example_2020               # the record
+zotero-index show --full smith_example_2020        # every field, for fixing the entry
 zotero-index doi 10.1234/example.2020              # which citekey has this DOI?
 zotero-index search usable security --year 2018-   # one line per hit: citekey  year  first-author  title
 zotero-index check                                 # data-quality report
@@ -92,7 +93,7 @@ A missing config or export is a short error naming the path it expected.
 | Command | Prints | Exit 1 when |
 |---|---|---|
 | `path CITEKEY [--ext pdf]… [--sidecars]` | attachment paths, one per line; with `--sidecars`, the paths of its `.md` and `.json` instead | no (mapped) attachment matches |
-| `show CITEKEY` | the record: type, title, authors, year, DOI, tags, collections, attachments, abstract; and, with sidecars, their paths, the transcript's length in lines and the summary's abstract | no such citekey |
+| `show CITEKEY [--full]` | the record: type, title, authors, year, DOI, tags, collections, attachments, abstract; and, with sidecars, their paths, the transcript's length in lines and the summary's abstract. Kept short on purpose, for reading. `--full` is for editing the entry: every other field (full date, venue, URL, access date, `extra`, …), each creator with its role, `(none)` when there are none, and the number of notes | no such citekey |
 | `summary CITEKEY` | the `.json` sidecar (its `summary` part) as indented text, nulls and empty fields left out | no `.json` |
 | `outline CITEKEY` | the `.md` sidecar's headings, each with the line range it covers (to the next heading of the same or a higher level), and lines matching `marks`; front matter and code blocks are skipped | no `.md` |
 | `doi DOI` | the citekey(s) with that DOI (any case; a `https://doi.org/` or `doi:` prefix is fine) | no match |

@@ -243,6 +243,19 @@ def test_show_record(env):
     assert len(rec["attachments"]) == 2  # the URL-only attachment has no path
 
 
+def test_show_full_only_on_request(env):
+    """show stays lean for research reading; --full adds every field and the creators' roles, for editing the entry."""
+    lean = run(env, "show", "smith_example_2020").stdout
+    assert "https://example.org/smith2020" not in lean and "accessDate" not in lean
+    assert "full" not in json.loads(run(env, "show", "smith_example_2020", "--json").stdout)[0]
+    assert "full" not in json.loads(run(env, "search", "example", "--json").stdout)[0]
+    full = run(env, "show", "smith_example_2020", "--full").stdout
+    assert "editor: " in full and "author: Smith, Alice" in full
+    assert full.index("publicationTitle") < full.index("url") < full.index("accessDate") < full.index("abstract")
+    (rec,) = json.loads(run(env, "show", "smith_example_2020", "--full", "--json").stdout)
+    assert rec["full"]["fields"]["accessDate"] == "2021-03-04" and "citationKey" not in rec["full"]["fields"]
+
+
 def test_collection_paths(env):
     (rec,) = json.loads(run(env, "show", "smith_example_2020", "--json").stdout)
     assert rec["collections"] == ["Reading", "Teaching", "Teaching/Module A/Week 1"]

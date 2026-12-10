@@ -23,7 +23,10 @@ Exit status: 0 found, 1 nothing found, 2 a citekey is shared by several items (a
 import argparse, hashlib, json, os, re, sys, tempfile, tomllib
 from pathlib import Path
 
-INDEX_VERSION = 1
+INDEX_VERSION = 2
+# Export keys show prints anyway, or that are Zotero's or Better BibTeX's bookkeeping; the rest go into show --full
+NOT_FIELDS = {"citationKey", "itemKey", "key", "itemType", "title", "creators", "tags", "attachments", "notes", "abstractNote", "DOI", "relations",
+              "collections", "itemID", "uri", "select", "version", "libraryID", "multi", "dateModified", "autoJournalAbbreviation", "citekey"}
 SKIP_TYPES = {"note", "attachment", "annotation"}
 EXIT_NONE, EXIT_DUPLICATE, EXIT_SETUP = 1, 2, 3
 WINDOWS_RE = re.compile(r'^(?:[A-Za-z]:[\\/]|\\\\)')
@@ -155,6 +158,10 @@ def build_records(export, path_map):
             "title": it.get("title", ""), "authors": [a for a in authors if a], "year": year.group(1) if year else "", "doi": norm_doi(doi),
             "tags": [t["tag"] if isinstance(t, dict) else t for t in it.get("tags") or []], "collections": members.get(it.get("itemID"), []),
             "attachments": attachments, "abstract": it.get("abstractNote", ""),
+            # for show --full only: what editing an entry needs, and research reading doesn't
+            "full": {"creators": [f"{c.get('creatorType', 'author')}: {creator_name(c)}" for c in creators],
+                     "fields": {k: str(v) for k, v in it.items() if k not in NOT_FIELDS and isinstance(v, (str, int)) and str(v).strip()},
+                     "notes": len(it.get("notes") or [])},
         })
     return records
 
@@ -321,9 +328,13 @@ def emit_json(obj):
     print(json.dumps(obj, indent=2, ensure_ascii=False))
 
 
+def lean(hits):
+    return [{k: v for k, v in r.items() if k != "full"} for r in hits]
+
+
 def emit(args, hits, line):
     if args.json:
-        emit_json(hits)
+        emit_json(lean(hits))
     else:
         for r in hits:
             print(line(r))
@@ -366,7 +377,7 @@ def cmd_path(records, args):
     return status(hits, [a for a in found if a["mapped"]])
 
 
-def show_text(r):
+def show_text(r, show_full=False):
     rows = [("citekey", r["citekey"]), ("itemKey", r["itemKey"]), ("type", r["type"]), ("title", r["title"]),
             ("authors", "; ".join(r["authors"])), ("year", r["year"]), ("doi", r["doi"]), ("tags", "; ".join(r["tags"]))]
     rows += [("collections" if i == 0 else "", c) for i, c in enumerate(r["collections"])]
@@ -374,7 +385,16 @@ def show_text(r):
     sc = r.get("sidecars") or {}
     rows += [("fulltext", f"{sc['md']}  ({sc['md_lines']} lines)" if "md" in sc else ""), ("summary", sc.get("json", ""))]
     rows += [("abstract", r["abstract"])]
-    text = "\n".join(f"{k:<12}{v}".rstrip() for k, v in rows if v or not k)
+    width = 12
+    if full := r.get("full") if show_full else None:
+        rows[4] = ("creators", "; ".join(full["creators"]) or "(none)")
+        width = 2 + max(map(len, ["notes", *full["fields"]]))
+        first = ["date", "publicationTitle", "websiteTitle", "blogTitle", "bookTitle", "proceedingsTitle", "publisher", "institution", "url",
+                 "accessDate"]
+        rank = lambda k: (first.index(k) if k in first else len(first), k == "extra", k)
+        rows[-1:-1] = [(k, full["fields"][k].replace("\n", "\n" + " " * width)) for k in sorted(full["fields"], key=rank)]
+        rows[-1:-1] = [("notes", str(full["notes"]) if full["notes"] else "")]
+    text = "\n".join(f"{k:<{width}}{v}".rstrip() for k, v in rows if v or not k)
     if "abstract" in sc:
         text += f"\n\nstructured abstract{f' (generated {g})' if (g := sc.get('generated')) else ''}:\n" + "\n".join(render(sc["abstract"], 1))
     return text
@@ -385,9 +405,9 @@ def cmd_show(records, args):
     if args.sc and hits and (info := sidecar_info(args.sc, args.citekey)):
         hits = [dict(r, sidecars=info) for r in hits]
     if args.json:
-        emit_json(hits)
+        emit_json(hits if args.full else lean(hits))
     elif hits:
-        print("\n\n".join(map(show_text, hits)))
+        print("\n\n".join(show_text(r, args.full) for r in hits))
     return status(hits)
 
 
@@ -533,7 +553,9 @@ def main(argv=None):
     p.add_argument("citekey")
     p.add_argument("--ext", action="append", help="only attachments with this extension (repeatable), e.g. --ext pdf")
     p.add_argument("--sidecars", action="store_true", help="the item's sidecars (.md, .json) instead of its attachments")
-    sub.add_parser("show", parents=[common], help="the full record of an item, with its sidecars and their abstract").add_argument("citekey")
+    p = sub.add_parser("show", parents=[common], help="the full record of an item, with its sidecars and their abstract")
+    p.add_argument("citekey")
+    p.add_argument("--full", action="store_true", help="every field too (URL, access date, venue, extra, ...) and the creators' roles, for editing")
     sub.add_parser("summary", parents=[common], help="the item's .json sidecar, as compact text").add_argument("citekey")
     sub.add_parser("outline", parents=[common], help="headings of the item's .md sidecar, with line ranges").add_argument("citekey")
     sub.add_parser("doi", parents=[common], help="citekey(s) for a DOI").add_argument("doi")
