@@ -1,11 +1,13 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.13"
+# dependencies = ["pypdf"]
 # ///
-"""Bibliographic metadata for a web page or DOI: title, authors, date, site, a Zotero item type, each with where it came from.
+"""Bibliographic metadata for a web page, PDF or DOI: title, authors, date, site, a Zotero item type, each with where it came from.
 
 Reads what the page itself declares (Highwire citation_* tags, JSON-LD, article:/Parse.ly tags, OpenGraph, Dublin Core, <title>),
 fills in from Crossref when the page names a DOI, and reads the Wayback Machine's copy when the page is gone.
+A PDF gives what its document information says, its page count and the text of its first page, where title and authors usually are.
 A page that refuses the request (403, 429) is reported as blocked: the archive is not used to get round a refusal.
 """
 import argparse, gzip, html, json, os, re, sys, urllib.error, urllib.parse, urllib.request, zlib
@@ -31,24 +33,63 @@ class Unreachable(Exception):
     pass
 
 
-def fetch(url, timeout=30):
-    """(final url, status, text); network failures that mean the site is gone come back as status 0."""
+def fetch_raw(url, timeout=30):
+    """(final url, status, body bytes, content type, charset); network failures that mean the site is gone come back as status 0."""
     req = urllib.request.Request(url, headers={'User-Agent': UA, 'Accept': 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5'})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            body = r.read(5_000_000)
+            body = r.read(50_000_000)  # a report PDF runs to tens of MB; a page is far smaller
             # urllib doesn't decompress, and the archive's id_ copies come gzipped as the site served them, whatever we accept
             enc = r.headers.get('Content-Encoding', '').lower()
             body = gzip.decompress(body) if enc == 'gzip' or body[:2] == b'\x1f\x8b' else zlib.decompress(body, -15) if enc == 'deflate' else body
-            return r.geturl(), r.status, body.decode(r.headers.get_content_charset() or 'utf-8', 'replace')
+            return r.geturl(), r.status, body, r.headers.get_content_type(), r.headers.get_content_charset()
     except urllib.error.HTTPError as e:
-        return url, e.code, ''
+        return url, e.code, b'', '', None
     except urllib.error.URLError as e:
         if isinstance(e.reason, TimeoutError):
             raise Unreachable(f'timed out after {timeout} s')
-        return url, 0, ''  # DNS failure, refused connection: the site is gone
+        return url, 0, b'', '', None  # DNS failure, refused connection: the site is gone
     except TimeoutError:
         raise Unreachable(f'timed out after {timeout} s')
+
+
+def fetch(url, timeout=30):
+    """(final url, status, text)."""
+    final, status, body, _, charset = fetch_raw(url, timeout)
+    return final, status, body.decode(charset or 'utf-8', 'replace')
+
+
+def pdf_date(s):
+    """D:20230306141316Z00'00' -> 2023-03-06"""
+    m = re.match(r"D?:?(\d{4})(\d{2})?(\d{2})?", s or '')
+    return '-'.join(p for p in m.groups() if p) if m else None
+
+
+def extract_pdf(body):
+    """Candidates per field from a PDF: its document information, page count and first page's text."""
+    import io, logging
+    from pypdf import PdfReader
+    logging.getLogger('pypdf').setLevel(logging.ERROR)  # its notes on repairing a damaged xref table say nothing about the document  # here, not at the top: only a PDF needs it, and a page lookup stays dependency-free in effect
+    try:
+        r = PdfReader(io.BytesIO(body))
+        info, n = r.metadata or {}, len(r.pages)
+        text = r.pages[0].extract_text() or '' if n else ''
+    except Exception as e:  # a damaged PDF still says it is one
+        return {'type': [('document', 'PDF')], 'firstpage': [(f'unreadable: {e}', 'pypdf')]}
+    c = {'type': [('document', 'PDF')], 'pagecount': [(str(n), 'PDF')]}
+    # Word and InDesign leave their own names in Title ("Microsoft Word - draft3.docx"); shown, with its source, for what it is worth
+    for field, key in (('title', '/Title'), ('authors', '/Author'), ('description', '/Subject')):
+        if v := str(info.get(key) or '').strip():
+            c[field] = [([a.strip() for a in re.split(r';|\band\b', v) if a.strip()] if field == 'authors' else v, f'PDF {key[1:]}')]
+    for field, key in (('date', '/CreationDate'), ('modified', '/ModDate')):
+        if d := pdf_date(str(info.get(key) or '')):
+            c[field] = [(d, f'PDF {key[1:]}: when the file was made')]
+    lines = [l.strip() for l in text.splitlines() if l.strip()]
+    if lines:
+        c['firstpage'] = [(' / '.join(lines)[:1500], 'page 1')]
+    if m := DOI_RE.search(text):
+        c['doi'] = [(m.group(1).rstrip('.,;)'), 'page 1')]
+    return c
 
 
 def get_json(url):
@@ -273,7 +314,7 @@ def lookup(target, at=None, archive=False):
     if not doi:
         if not re.match(r'https?://', url):
             url = 'https://' + url
-        final, status, text = (url, None, '') if archive else fetch(url)
+        final, status, body, ctype, charset = (url, None, b'', '', None) if archive else fetch_raw(url)
         if status in BLOCKED:
             raise Unreachable(f'{status}: the site refuses automated requests; open it in a browser')
         if archive or status in GONE or status == 0:
@@ -282,11 +323,12 @@ def lookup(target, at=None, archive=False):
                 raise Unreachable(f'{"no archived copy" if archive else f"gone ({status or "no such site"}) and no archived copy"} of {url}')
             notes.append(('archived copy as requested' if archive else f'live page gone ({status or "site unreachable"}); read the archived copy')
                          + f' of {snap[1]}: {snap[0].replace("id_/", "/")}')
-            final, status, text = fetch(snap[0])
-        if status != 200 or not text:
+            final, status, body, ctype, charset = fetch_raw(snap[0])
+        if status != 200 or not body:
             raise Unreachable(f'{status} from {final}')
         url = final
-        fields = extract(text, url)
+        is_pdf = ctype == 'application/pdf' or body[:5] == b'%PDF-'
+        fields = extract_pdf(body) if is_pdf else extract(body.decode(charset or 'utf-8', 'replace'), url)
         doi = (fields.get('doi') or [(None,)])[0][0]
     if doi:
         for k, v in crossref(doi).items():
@@ -326,15 +368,16 @@ def main():
                           'fields': {k: [{'value': v, 'source': s} for v, s in vs] for k, vs in r['fields'].items()}}, ensure_ascii=False, indent=1))
         return 0
     order = ['type', 'title', 'authors', 'date', 'modified', 'container', 'site', 'publisher', 'volume', 'issue', 'pages', 'issn', 'doi', 'pdf',
-             'canonical', 'language', 'description']
+             'pagecount', 'canonical', 'language', 'description', 'firstpage']
     print(f'{"url":<11} {r["url"]}')
     for k in sorted(r['fields'], key=lambda k: order.index(k) if k in order else 99):
         vs = r['fields'][k]
         seen = set()
         for i, (v, s) in enumerate(vs if args.all else vs[:1]):
             shown = '; '.join(v) if isinstance(v, list) else v
-            if k == 'description':
-                shown = shown[:150] + ('…' if len(shown) > 150 else '')
+            if k in ('description', 'firstpage'):
+                cap = 150 if k == 'description' else 600
+                shown = shown[:cap] + ('…' if len(shown) > cap else '')
             if shown in seen:
                 continue
             seen.add(shown)

@@ -1,6 +1,6 @@
 # webmeta
 
-Bibliographic metadata for a web page or a DOI: title, authors, date, site and a suggested Zotero item type, each with the tag it came from.
+Bibliographic metadata for a web page, a PDF or a DOI: title, authors, date, site and a suggested Zotero item type, each with the tag it came from.
 For fixing a reference manager's entries for web pages, which the browser connector often saves with no author, no date and the site's name stuck on the title.
 
 ```sh
@@ -9,6 +9,7 @@ webmeta https://iapp.org/news/a/... --at 2023-10-06      # flags a published dat
 webmeta https://www.wita.org/atp-research/... --at 2023-11-07   # gone: reads the archived copy nearest that date
 webmeta https://www.euaiact.com/article/71 --at 2023-12-12 --archive   # changed since: read the archived copy anyway
 webmeta 10.1016/j.hrmr.2009.03.007                      # a DOI (or a doi.org link): Crossref's record
+webmeta https://example.org/report.pdf                  # a PDF: its document information, page count and first page
 webmeta --json <url>                                    # every candidate for every field, with its source
 ```
 
@@ -21,7 +22,7 @@ date        2023-07-04  (JSON-LD NewsArticle.datePublished)
 site        POLITICO  (og:site_name)
 ```
 
-One file, standard library only, run with [uv](https://docs.astral.sh/uv/).
+One file, run with [uv](https://docs.astral.sh/uv/); standard library only, apart from [pypdf](https://pypi.org/project/pypdf/) for reading PDFs.
 
 ## Where it looks
 
@@ -33,6 +34,10 @@ Best first; `--all` lists the runners-up under each field, `--json` all of them.
 3. **JSON-LD**: the article-like node (`NewsArticle`, `BlogPosting`, `Report`, …), with `author` or `creator`, and `@id` references into a `@graph` followed.
 4. **News and blog platform tags**: `article:author`, `article:published_time`, Parse.ly, Sailthru, `byl`.
 5. **OpenGraph, Dublin Core and `<title>`.**
+
+A **PDF** (by its content type, or a body starting `%PDF-`) has none of these.
+It gives its document information (`Title`, `Author`, `Subject`), its page count, and the text of its first page as `firstpage`, which is where a report's title, authors and date usually are; a DOI on that page goes to Crossref as above.
+Read the document information with care: `CreationDate` and `ModDate` are when the file was made, and word processors leave their own names in `Title` (`Microsoft Word - draft3.docx`).
 
 The title loses a trailing `| Site` or `- Site` when the tail is the site's declared name or its domain (`- EU AI Act` on euaiact.com), and a shorter title from another source wins when the first is that title plus a section (`Reflecting on 5 years | Blog | OneTrust`).
 
@@ -52,7 +57,7 @@ It identifies itself honestly (`webmeta/0.1 (+https://github.com/watercrossing/t
 ## Tests
 
 ```sh
-uv run --with pytest pytest webmeta/tests
+uv run --with pytest --with pypdf pytest webmeta/tests
 ```
 
-Offline, on synthetic pages.
+Offline, on synthetic pages and PDFs.

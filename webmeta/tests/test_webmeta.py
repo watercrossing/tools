@@ -86,3 +86,37 @@ def test_norm_date():
 def test_names():
     assert w.names([{'@type': 'Person', 'givenName': 'Ada', 'familyName': 'Lovelace'}, 'by Charles Babbage', 'https://x.org/a']) == \
         ['Ada Lovelace', 'Charles Babbage']
+
+
+def tiny_pdf(text, info):
+    """A one-page PDF with an uncompressed text stream and a document information dictionary, offsets computed."""
+    stream = f'BT /F1 12 Tf 72 720 Td ({text}) Tj ET'.encode()
+    objs = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+            b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+            b'<< /Length %d >>\nstream\n' % len(stream) + stream + b'\nendstream',
+            b'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+            ('<< ' + ' '.join(f'/{k} ({v})' for k, v in info.items()) + ' >>').encode()]
+    out, offsets = b'%PDF-1.4\n', []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b'%d 0 obj\n' % i + o + b'\nendobj\n'
+    xref = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objs) + 1) + b''.join(b'%010d 00000 n \n' % o for o in offsets)
+    return out + b'trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objs) + 1, xref)
+
+
+def test_pdf_information_and_first_page():
+    c = w.extract_pdf(tiny_pdf('A Report doi:10.1234/abc.5.', {'Title': 'A Report', 'Author': 'Ada Lovelace; Charles Babbage',
+                                                                   'CreationDate': "D:20230306141316Z00'00'"}))
+    assert best(c, 'type') == 'document'
+    assert best(c, 'title') == 'A Report'
+    assert best(c, 'authors') == ['Ada Lovelace', 'Charles Babbage']
+    assert best(c, 'date') == '2023-03-06'
+    assert best(c, 'pagecount') == '1'
+    assert 'A Report' in best(c, 'firstpage')
+    assert best(c, 'doi') == '10.1234/abc.5'
+
+
+def test_unreadable_pdf_still_says_so():
+    c = w.extract_pdf(b'%PDF-1.4\ngarbage')
+    assert best(c, 'type') == 'document' and best(c, 'firstpage').startswith('unreadable')
